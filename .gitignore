@@ -24,5 +24,7 @@ uploads/
 .DS_Store
 Thumbs.db
 
-# Personal photo that must never be published
+# Personal photo and manual test script that must never be published
 Screenshot 2025-12-14 100031.png
+test_email.py
+static/results/

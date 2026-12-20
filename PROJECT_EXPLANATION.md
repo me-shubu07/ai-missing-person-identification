@@ -71,9 +71,10 @@ The project offers two ways to interact:
     *   If an email is provided and a match is found, the system uses `smtplib` to send an email with the result image attached.
 
 ### C. The Frontend (`fac.html`)
-*   Simple HTML/CSS/JS.
+*   Simple HTML/CSS/JS single-page app with four tabs: Register, Live Camera, Video Detection and Alerts.
 *   Uses `FormData` to upload files via AJAX (`fetch`).
-*   Polls the server for progress and displays the final result image or error message.
+*   Polls the server for progress and displays the final result image, live annotated frame or error message.
+*   Stores the registered person's details and the alert log in the browser's `localStorage`; the alert log is filled only from real verification results.
 
 ---
 
@@ -95,6 +96,13 @@ The project offers two ways to interact:
 4.  The "Best Frame" (highest confidence match) is saved.
 5.  (Optional) An email is sent to the user.
 6.  The best frame is displayed on the web page with a timestamp.
+
+### Live Camera Flow
+1.  User selects a reference image in the Live Camera tab and starts the job.
+2.  The server opens the webcam, compares every 3rd frame and draws matches on annotated frames.
+3.  The latest annotated JPEG is kept in memory and served from `/live/frame/<job_id>`.
+4.  The UI polls `/live/status/<job_id>` and refreshes the frame; the job stops with the Stop button.
+5.  (Optional) An email is sent for the first match in the session.
 
 ---
 
@@ -125,7 +133,8 @@ python face_detection.py --ref person.jpg --target group_photo.jpg --output resu
 ```
 
 ### Environment Variables (Optional)
-For email functionality, set these environment variables before running `app.py`:
+For email functionality, copy `.env.example` to `.env` and fill in your SMTP details
+(`app.py` loads `.env` automatically via `python-dotenv`), or set these environment variables before running `app.py`:
 *   `SMTP_HOST` (e.g., smtp.gmail.com)
 *   `SMTP_PORT` (e.g., 587)
 *   `SMTP_USER` (your email)

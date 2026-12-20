@@ -2,7 +2,7 @@
 
 **Find a reference face in images, video and live camera feeds — with annotated results and email alerts.**
 
-A computer-vision project that compares a reference photo against faces in a target image, a video, or a live webcam stream. It draws bounding boxes with confidence scores and can send an email notification with the annotated frame when a match is found.
+A computer-vision project that compares a reference photo against faces in a target image, a recorded video, or a live webcam stream. It draws bounding boxes with confidence scores and can send an email notification with the annotated frame when a match is found.
 
 ![Python](https://img.shields.io/badge/Python-3.10-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.1-000000?style=flat-square&logo=flask&logoColor=white)
@@ -19,14 +19,16 @@ Finding one person in hours of footage or a folder of photos is slow and error-p
 
 ## Features
 
+- **Register a missing person** — name, age, gender, last-seen location, description and alert email are saved in the browser (`localStorage`) and sent along with image, video and live-camera verification requests.
 - **Reference face enrolment** from a single photo using DeepFace embeddings.
 - **Image verification** with annotated bounding boxes and confidence scores.
-- **Video verification** in a background job — every 5th frame is checked, the highest-confidence match is kept, and the timestamp is reported.
-- **Live webcam verification** with start/stop controls and an annotated frame stream in the browser.
-- **Email alerts** through SMTP when a match is found, with the annotated image attached.
+- **Video verification** in a background job — every 5th frame is checked, the highest-confidence match is kept, and the frame timestamp is reported.
+- **Live camera verification** with start/stop controls: frames are captured from the server's webcam, matched every 3rd frame, and the latest annotated frame is streamed to the browser from an in-memory buffer.
+- **Email alerts** through SMTP when a match is found, with the annotated image attached. Email is optional and skipped cleanly when SMTP is not configured.
+- **Alert log** in the browser — the last 50 match and error alerts from real jobs, stored in `localStorage`.
 - **Job API** with progress polling, so the UI stays responsive during long jobs.
 - **Command-line mode** for quick local checks without the web UI.
-- **Web interface** served by Flask (`fac.html`), using `fetch` and `FormData`.
+- **Web interface** served by Flask (`fac.html`) with light/dark themes, using `fetch` and `FormData`.
 
 ## How it works
 
@@ -35,13 +37,14 @@ Finding one person in hours of footage or a folder of photos is slow and error-p
 3. Each detected face is compared with the reference embedding; the distance is converted into a confidence score using the model threshold.
 4. Matches are drawn on the output image with bounding boxes and scores.
 5. For long jobs, Flask starts a background thread and returns a `job_id`; the UI polls for status and the final result.
-6. If an email address is supplied and a match is found, an SMTP message is sent with the annotated image attached.
+6. If an email address is part of the registered details and a match is found, an SMTP message is sent with the annotated image attached.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     UI["Web UI<br/>fac.html"] -->|"upload + poll"| API["Flask API<br/>app.py"]
+    UI <--> LS["Browser localStorage<br/>registered person + alerts"]
     CLI["CLI<br/>face_detection.py"] --> Engine
 
     API --> Jobs["Threaded job manager<br/>jobs + events"]
@@ -51,6 +54,8 @@ flowchart LR
     Engine --> DF["DeepFace<br/>VGG-Face embeddings"]
     Engine --> CV["OpenCV<br/>detect + annotate"]
     Engine --> Out["output/<br/>annotated images"]
+    Live --> Mem["In-memory live frames"]
+    Mem --> UI
     Jobs --> Mail["SMTP email<br/>on match"]
 
     Out --> UI
@@ -58,10 +63,13 @@ flowchart LR
 
 **Design notes**
 
-- **Jobs are threaded, not queued.** `app.py` keeps jobs in memory with a lock and per-job events; the frontend polls `/status/<job_id>`.
-- **No database.** Results and uploads live on disk under `output/`; restarting the server clears the job registry.
+- **Jobs are threaded, not queued.** `app.py` keeps jobs in memory with a lock and per-job events; the frontend polls `/status/<job_id>` or `/live/status/<job_id>`.
+- **No database.** Registered person details and the alert log live in the browser's `localStorage`; uploads and results are written on disk under `output/`; the job registry is cleared when the server restarts.
+- **Registration is a browser convenience.** The Register tab saves the person's details and reuses them for every verification request. The image and video Verify buttons stay disabled until a person is registered; live camera attaches the saved details when present. The reference image is chosen in each verification form, so every check sends the details plus the reference photo(s) it needs.
+- **Live frames are served from memory.** The latest annotated JPEG is kept in an in-memory buffer with no-cache headers to avoid partial-frame responses; frames are also saved to `output/`.
 - **Analysis is local.** Nothing is uploaded to a third-party service; DeepFace runs on the machine.
 - **The model threshold decides matches.** Confidence is normalised with the threshold returned by DeepFace, so results depend on the chosen model and detector.
+- **Secrets are never logged.** SMTP credentials and recipient addresses are read from the environment and are not printed to the console.
 
 ## Technology stack
 
@@ -75,17 +83,22 @@ flowchart LR
 | Numerics | NumPy | 2.2.6 |
 | Visualisation | Matplotlib | 3.10.7 |
 | Images | Pillow | 12.0.0 |
+| Configuration | python-dotenv | 1.0.0 |
 | Email | `smtplib` (standard library) | — |
+| Frontend | HTML, CSS, vanilla JavaScript | — |
 
 ## Project structure
 
 ```text
 ai-missing-person-identification/
-├── app.py                 # Flask server, job manager, SMTP alerts
+├── app.py                 # Flask server, job manager, live frames, SMTP alerts
 ├── face_detection.py      # FaceDetectionSystem + CLI
-├── fac.html               # single-page web UI
+├── fac.html               # single-page web UI (Register, Live Camera, Video Detection, Alerts)
 ├── requirements.txt       # pinned dependencies
-├── .env.example           # SMTP configuration template
+├── install.ps1            # Windows helper: venv, install, launch
+├── EMAIL_SETUP.md         # SMTP / Gmail app-password setup guide
+├── PROJECT_EXPLANATION.md # deeper walkthrough of the pipeline
+├── .env.example           # SMTP configuration template (placeholder values only)
 ├── .gitignore
 └── output/                # generated at runtime (not committed)
     ├── uploads/
@@ -114,11 +127,11 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-> TensorFlow and DeepFace are large downloads. If installation fails, confirm that your Python version matches the TensorFlow wheel available for your platform.
+> TensorFlow and DeepFace are large downloads. If installation fails, confirm that your Python version matches the TensorFlow wheel available for your platform. On Windows you can also review `install.ps1`, which creates `venv`, installs the requirements and launches the app.
 
 ## Configuration
 
-Email alerts are optional. The app reads these environment variables:
+Email alerts are optional. The app reads these variables:
 
 | Variable | Purpose | Example |
 | --- | --- | --- |
@@ -128,27 +141,17 @@ Email alerts are optional. The app reads these environment variables:
 | `SMTP_PASS` | SMTP password or app password | `your-app-password` |
 | `FROM_EMAIL` | Sender address | `you@gmail.com` |
 
-Set them in your shell before starting the server:
+The easiest way is to copy `.env.example` to `.env` in the project root and fill in your own values. `app.py` loads `.env` automatically with `python-dotenv`; variables already set in your shell take precedence.
 
 ```powershell
-$env:SMTP_HOST="smtp.gmail.com"
-$env:SMTP_PORT="587"
-$env:SMTP_USER="you@gmail.com"
-$env:SMTP_PASS="your-app-password"
-$env:FROM_EMAIL="you@gmail.com"
+Copy-Item .env.example .env
+# edit .env with your SMTP details
 python app.py
 ```
 
-```bash
-export SMTP_HOST=smtp.gmail.com
-export SMTP_PORT=587
-export SMTP_USER=you@gmail.com
-export SMTP_PASS=your-app-password
-export FROM_EMAIL=you@gmail.com
-python app.py
-```
+`.env` is listed in `.gitignore` — never commit real credentials. See [EMAIL_SETUP.md](EMAIL_SETUP.md) for provider-specific steps (including Gmail app passwords).
 
-The app does **not** load a `.env` file automatically; `.env.example` is a reference template. Never commit real credentials.
+If SMTP is not configured, the app still works; only email delivery is skipped and the result reports `"SMTP not configured"` in `email_error`.
 
 ## Run
 
@@ -158,7 +161,14 @@ The app does **not** load a `.env` file automatically; `.env.example` is a refer
 python app.py
 ```
 
-Open <http://localhost:5000>. Upload a reference photo and a target image, video or live camera source.
+Open <http://localhost:5000>.
+
+1. **Register** — save the missing person's details (stored in this browser) and optionally run image verification from the same tab.
+2. **Live Camera** — choose a reference photo, start the live camera job and watch annotated frames stream in; stop any time.
+3. **Video Detection** — upload a reference photo and a video; the best matching frame is shown with its timestamp.
+4. **Alerts** — review the last 50 match/error alerts recorded by this browser; clear them at any time.
+
+On a match, the annotated frame is shown in the UI, an alert entry is added, and — if the registered email and SMTP are configured — an email is sent with the image attached.
 
 **Command line**
 
@@ -173,24 +183,26 @@ Use `--no-show` to skip the preview window. Supported detectors include `opencv`
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Health check |
-| `GET` | `/` | Web interface |
+| `GET` | `/` | Web interface (`fac.html`) |
 | `POST` | `/verify` | Synchronous image verification |
-| `POST` | `/verify/start` | Start an image job |
-| `GET` | `/status/<job_id>` | Job progress and status |
-| `GET` | `/result/<job_id>` | Final job result |
-| `POST` | `/verify_video/start` | Start a video job |
-| `POST` | `/verify_live/start` | Start a live camera job |
-| `POST` | `/verify_live/stop` | Stop a live camera job |
-| `GET` | `/live/status/<job_id>` | Live job status |
-| `GET` | `/live/frame/<job_id>` | Latest annotated live frame |
+| `POST` | `/verify/start` | Start an image job (reference + target + person details) |
+| `GET` | `/status/<job_id>` | Job progress, status and matches |
+| `GET` | `/result/<job_id>` | Final result, output URL, timestamp and email status |
+| `POST` | `/verify_video/start` | Start a video job (reference + video + person details) |
+| `POST` | `/verify_live/start` | Start a live camera job (reference + person details) |
+| `POST` | `/verify_live/stop` | Stop a live camera job (`job_id` form field or query parameter) |
+| `GET` | `/live/status/<job_id>` | Live job status, latest matches and output URL |
+| `GET` | `/live/frame/<job_id>` | Latest annotated live frame (JPEG, no-cache) |
 | `GET` | `/output/<filename>` | Serve generated output files |
+
+Person detail fields accepted by the start endpoints: `name`, `age`, `gender`, `last_seen`, `description`, `email`.
 
 ## Screenshots
 
 <!-- Add real screenshots after running the app locally:
-| Home | Result | Live camera |
-| --- | --- | --- |
-| ![Home](docs/screenshots/home.png) | ![Result](docs/screenshots/result.png) | ![Live](docs/screenshots/live.png) |
+| Register | Video Detection | Live Camera | Alerts |
+| --- | --- | --- | --- |
+| ![Register](docs/screenshots/register.png) | ![Video](docs/screenshots/video.png) | ![Live](docs/screenshots/live.png) | ![Alerts](docs/screenshots/alerts.png) |
 -->
 
 No mockups or generated images are included in this repository.
@@ -199,21 +211,26 @@ No mockups or generated images are included in this repository.
 
 - Use this project only with **consent** and for lawful, educational purposes.
 - Do not use it for surveillance, tracking or automated decisions about people.
-- Uploaded photos and generated frames are stored under `output/`. Delete them when you are done and never commit them.
+- Uploaded photos, videos, live frames and annotated results are stored under `output/` on the machine running the server. Delete them when you are done and never commit them.
+- Registered details and alerts are kept only in the browser's `localStorage`; there is no server-side database.
+- Keep `.env` private. The app does not print SMTP credentials, server settings or recipient addresses to the console.
 - This is a **demonstration project**, not a production identification system. Always verify a possible match manually.
 
 ## Limitations
 
-- Job state is kept **in memory**; restarting the server loses pending jobs and history.
+- There is **no database or user accounts**: registered details and alerts are browser-local (not shared across browsers or devices), and the job registry is kept **in memory** — restarting the server loses pending jobs and history.
+- The reference image is not stored by the Register tab; it is uploaded again in each verification form.
+- Live mode opens camera device `0` on the **server** machine and sends an email only for the first match in a live session.
 - There is **no authentication, rate limiting or upload-size policy** — run it locally, not on the public internet.
 - Inference runs on CPU by default and video processing is slow on long files.
 - One reference face is enrolled per job.
 - Match quality depends on lighting, face angle, image resolution, model and detector choice.
+- Alerts exist only for this browser's sessions; there is no external dispatch to authorities or mobile devices.
 - The web UI is a single HTML file; it is functional, not a polished product.
 
 ## Future improvements
 
-- Persistent job and result storage (SQLite or Redis) with a proper task queue.
+- Persistent storage (SQLite or Redis) with a proper task queue, plus server-side accounts.
 - Authentication, upload limits and input validation for safe deployment.
 - Multiple reference faces / watchlist mode.
 - Face-quality checks and liveness detection to reduce false matches.
@@ -226,8 +243,9 @@ No mockups or generated images are included in this repository.
 B.Tech Artificial Intelligence & Machine Learning · Maharashtra, India
 
 - GitHub: [@me-shubu07](https://github.com/me-shubu07)
+- LinkedIn: [Shubham Jadhav](https://www.linkedin.com/in/shubham-jadhav-a82088356)
 - Project: [AI Missing Person Identification](https://github.com/me-shubu07/ai-missing-person-identification)
 
 ## License
 
-License to be added before the public GitHub release.
+No license file is included yet.

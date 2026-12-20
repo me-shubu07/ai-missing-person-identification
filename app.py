@@ -8,11 +8,18 @@ import threading
 import time
 import uuid
 from typing import Dict
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
 
 app = Flask(__name__)
 jobs: Dict[str, dict] = {}
 jobs_lock = threading.Lock()
 job_events: Dict[str, threading.Event] = {}
+# Store latest encoded live frames in memory to avoid ERR_CONTENT_LENGTH_MISMATCH
+live_frames: Dict[str, bytes] = {}
+live_frames_lock = threading.Lock()
 
 def send_email(to_email: str, subject: str, body: str, attachment_path: str | None = None) -> dict:
     host = os.getenv("SMTP_HOST")
@@ -20,25 +27,40 @@ def send_email(to_email: str, subject: str, body: str, attachment_path: str | No
     user = os.getenv("SMTP_USER")
     password = os.getenv("SMTP_PASS")
     from_email = os.getenv("FROM_EMAIL") or (user or "")
-    if not host or not from_email:
+
+    # Email is optional: skip cleanly when SMTP is not configured.
+    if not host or not user or not password:
         return {"ok": False, "error": "SMTP not configured"}
+
     msg = EmailMessage()
     msg["From"] = from_email
     msg["To"] = to_email
     msg["Subject"] = subject
     msg.set_content(body)
+
     try:
+        # Attach image if exists
         if attachment_path and os.path.exists(attachment_path):
             with open(attachment_path, "rb") as f:
                 data = f.read()
-            msg.add_attachment(data, maintype="image", subtype="jpeg", filename=os.path.basename(attachment_path))
+
+            msg.add_attachment(
+                data,
+                maintype="image",
+                subtype="jpeg",
+                filename=os.path.basename(attachment_path),
+            )
+
+        # Connect to SMTP server
         with smtplib.SMTP(host, port) as server:
             server.starttls()
-            if user and password:
-                server.login(user, password)
+            server.login(user, password)
             server.send_message(msg)
+
         return {"ok": True}
+
     except Exception as e:
+        # Never log credentials, SMTP settings or recipient addresses.
         return {"ok": False, "error": str(e)}
 
 @app.get("/health")
@@ -177,7 +199,12 @@ def _update(job_id: str, **kwargs):
             jobs[job_id].update(kwargs)
 
 def _process_job(job_id: str, ref_path: str, tgt_path: str):
+    person = {}
     try:
+        with jobs_lock:
+            person = jobs.get(job_id, {}).get("person", {})
+        
+        name = person.get("name") or "Unknown"
         _update(job_id, progress=10, status="Loading reference")
         system = FaceDetectionSystem(model_name="VGG-Face", detector_backend="opencv")
         if not system.load_reference_image(ref_path):
@@ -204,25 +231,34 @@ def _process_job(job_id: str, ref_path: str, tgt_path: str):
         email_sent = None
         recipient_email = None
         email_error = None
-        if matches and any(m.get("is_match") for m in matches):
-            with jobs_lock:
-                person = jobs.get(job_id, {}).get("person", {})
+
+        if matches:
             recipient_email = person.get("email")
+
             if recipient_email:
                 subject = "Positive Match Detected"
-                name = person.get("name") or "Unknown"
+                
                 body_lines = [
-                    f"A positive match was detected.",
+                    "A positive match was detected.",
                     f"Name: {name}",
                     f"Age: {person.get('age') or ''}",
                     f"Gender: {person.get('gender') or ''}",
                     f"Last Seen: {person.get('last_seen') or ''}",
                     f"Description: {person.get('description') or ''}",
                 ]
+
                 body = "\n".join(body_lines)
-                res = send_email(recipient_email, subject, body, output_img if matches else None)
+
+                res = send_email(
+                    recipient_email,
+                    subject,
+                    body,
+                    output_img
+                )
+
                 email_sent = res.get("ok")
                 email_error = res.get("error")
+        
         _update(job_id, progress=100, status="Completed", done=True, matches=matches, output_url=("/output/" + os.path.basename(output_img)) if matches else None, email_sent=email_sent, recipient_email=recipient_email, email_error=email_error)
     except Exception as e:
         _update(job_id, status="Error", done=True, error=str(e))
@@ -254,7 +290,12 @@ def verify_video_start():
     return jsonify({"job_id": job_id})
 
 def _process_video_job(job_id: str, ref_path: str, vid_path: str):
+    person = {}
     try:
+        with jobs_lock:
+            person = jobs.get(job_id, {}).get("person", {})
+        
+        name = person.get("name") or "Unknown"
         _update(job_id, progress=10, status="Loading reference")
         system = FaceDetectionSystem(model_name="VGG-Face", detector_backend="opencv")
         if not system.load_reference_image(ref_path):
@@ -316,12 +357,12 @@ def _process_video_job(job_id: str, ref_path: str, vid_path: str):
             email_sent = None
             recipient_email = None
             email_error = None
-            with jobs_lock:
-                person = jobs.get(job_id, {}).get("person", {})
+            
+            matches = [{"name": name, "confidence": best_conf, "is_match": True}]
             recipient_email = person.get("email")
+            
             if recipient_email:
                 subject = "Positive Match Detected (Video)"
-                name = person.get("name") or "Unknown"
                 body_lines = [
                     f"A positive match was detected in video.",
                     f"Timestamp: {best_time}",
@@ -335,7 +376,7 @@ def _process_video_job(job_id: str, ref_path: str, vid_path: str):
                 res = send_email(recipient_email, subject, body, out_img)
                 email_sent = res.get("ok")
                 email_error = res.get("error")
-            _update(job_id, progress=100, status="Completed", done=True, matches=[], output_url=("/output/" + os.path.basename(out_img)), timestamp=best_time, email_sent=email_sent, recipient_email=recipient_email, email_error=email_error)
+            _update(job_id, progress=100, status="Completed", done=True, matches=matches, output_url=("/output/" + os.path.basename(out_img)), timestamp=best_time, email_sent=email_sent, recipient_email=recipient_email, email_error=email_error)
         else:
             _update(job_id, progress=100, status="Completed", done=True, matches=[], output_url=None)
     except Exception as e:
@@ -388,11 +429,59 @@ def live_status(job_id: str):
 
 @app.get("/live/frame/<job_id>")
 def live_frame(job_id: str):
+    with live_frames_lock:
+        frame_bytes = live_frames.get(job_id)
+    
+    if frame_bytes:
+        from flask import Response
+        # Set no-cache headers to ensure the browser always gets the latest frame
+        return Response(frame_bytes, mimetype='image/jpeg', headers={
+            'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        })
+    
+    # Fallback if frame not in memory yet
     filename = job_id + "_live.jpg"
+    path = os.path.join("output", filename)
+    if not os.path.exists(path):
+        # Return a 1x1 transparent GIF if frame doesn't exist yet to avoid 404
+        import base64
+        from flask import Response
+        pixel = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+        return Response(pixel, mimetype='image/gif')
     return send_from_directory("output", filename)
 
-def _process_live_job(job_id: str, ref_path: str):
+def _save_frame_atomic(job_id, path, frame):
+    """Saves a frame to a path and updates the in-memory buffer."""
+    # Update in-memory buffer first (fastest)
     try:
+        ok, buf = cv2.imencode(".jpg", frame)
+        if ok:
+            with live_frames_lock:
+                live_frames[job_id] = buf.tobytes()
+    except Exception:
+        pass
+
+    # Also save to disk for logging/email (slower, but background thread)
+    tmp_path = path + ".tmp"
+    cv2.imwrite(tmp_path, frame)
+    try:
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+def _process_live_job(job_id: str, ref_path: str):
+    person = {}
+    try:
+        with jobs_lock:
+            person = jobs.get(job_id, {}).get("person", {})
+        
+        name = person.get("name") or "Unknown"
         _update(job_id, progress=10, status="Loading reference")
         system = FaceDetectionSystem(model_name="VGG-Face", detector_backend="opencv")
         if not system.load_reference_image(ref_path):
@@ -433,7 +522,7 @@ def _process_live_job(job_id: str, ref_path: str):
         # Write initial frame if available to avoid 404 on first fetch
         ok_init, frame_init = cap.read()
         if ok_init:
-            cv2.imwrite(out_img, frame_init)
+            _save_frame_atomic(job_id, out_img, frame_init)
             _update(job_id, output_url=("/output/" + os.path.basename(out_img)))
         while evt and not evt.is_set():
             ok, frame = cap.read()
@@ -443,7 +532,7 @@ def _process_live_job(job_id: str, ref_path: str):
             matches = []
             if idx % stride == 0:
                 matches = system.find_person_in_frame(frame)
-            annotated = frame
+            annotated = frame.copy() # copy to avoid modification while drawing
             verified = [m for m in matches if m.get('is_match')]
             if verified:
                 tsec = idx / fps if fps else 0.0
@@ -457,18 +546,20 @@ def _process_live_job(job_id: str, ref_path: str):
                     cv2.rectangle(annotated, (x,y), (x+wf,y+hf), color, 2)
                     cv2.rectangle(annotated, (x, y-20), (x+wf, y), color, -1)
                     cv2.putText(annotated, label, (x+5, y-5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255,255,255), 1)
-                cv2.imwrite(out_img, annotated)
-                _update(job_id, output_url=("/output/" + os.path.basename(out_img)), timestamp=ts)
+                _save_frame_atomic(job_id, out_img, annotated)
+                
+                # Report matches in status
                 top = max(verified, key=lambda m: m.get('confidence', 0.0))
-                if top.get('confidence', 0.0) > best_conf:
-                    best_conf = top.get('confidence', 0.0)
+                best_conf_in_verified = top.get('confidence', 0.0)
+                matches_status = [{"name": name, "confidence": best_conf_in_verified, "is_match": True}]
+                _update(job_id, output_url=("/output/" + os.path.basename(out_img)), timestamp=ts, matches=matches_status)
+                
+                if best_conf_in_verified > best_conf:
+                    best_conf = best_conf_in_verified
                 if not emailed:
-                    with jobs_lock:
-                        person = jobs.get(job_id, {}).get("person", {})
                     recipient_email = person.get("email")
                     if recipient_email:
                         subject = "Positive Match Detected (Live)"
-                        name = person.get("name") or "Unknown"
                         body_lines = [
                             "A positive match was detected in live camera.",
                             f"Name: {name}",
@@ -482,8 +573,8 @@ def _process_live_job(job_id: str, ref_path: str):
                         _update(job_id, email_sent=res.get("ok"), recipient_email=recipient_email, email_error=res.get("error"))
                         emailed = True
             else:
-                cv2.imwrite(out_img, annotated)
-                _update(job_id, output_url=("/output/" + os.path.basename(out_img)))
+                _save_frame_atomic(job_id, out_img, annotated)
+                _update(job_id, output_url=("/output/" + os.path.basename(out_img)), matches=[])
             if idx % 20 == 0:
                 _update(job_id, progress=90, status=f"Live frame {idx}")
             idx += 1
@@ -494,5 +585,6 @@ def _process_live_job(job_id: str, ref_path: str):
         _update(job_id, status="Error", done=True, error=str(e))
 
 if __name__ == "__main__":
+    os.makedirs("output", exist_ok=True)
     app.run(host="0.0.0.0", port=5000)
 
