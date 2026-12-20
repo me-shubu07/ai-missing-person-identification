@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime output (uploads, annotated images, live frames)
+output/
+uploads/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Personal photo that must never be published
+Screenshot 2025-12-14 100031.png

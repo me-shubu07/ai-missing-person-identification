@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Missing Person Identification System</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-primary: #1e293b;
+            --text-secondary: #64748b;
+            --accent-color: #2563eb;
+            --accent-hover: #1d4ed8;
+            --border-color: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --nav-bg: #ffffff;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --cctv-bg: #000;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-color: #00e1ff; /* Neon Blue */
+            --accent-hover: #00b8d4;
+            --border-color: #334155;
+            --nav-bg: #1e293b;
+            --shadow: 0 4px 20px rgba(0, 225, 255, 0.15);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            transition: background-color 0.3s, color 0.3s, border-color 0.3s;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* Navbar */
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 2rem;
+            background-color: var(--nav-bg);
+            box-shadow: var(--shadow);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .ai-text {
+            color: var(--accent-color);
+        }
+
+        .nav-links {
+            display: flex;
+            list-style: none;
+            gap: 2rem;
+        }
+
+        .nav-links li {
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--text-secondary);
+            position: relative;
+            padding-bottom: 5px;
+        }
+
+        .nav-links li.active, .nav-links li:hover {
+            color: var(--accent-color);
+        }
+
+        .nav-links li.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background-color: var(--accent-color);
+            border-radius: 2px;
+        }
+
+        /* Theme Toggle */
+        .theme-switch-wrapper {
+            display: flex;
+            align-items: center;
+        }
+
+        .theme-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 30px;
+        }
+
+        .theme-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 8px;
+        }
+
+        .slider.round {
+            border-radius: 34px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 22px;
+            width: 22px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: var(--accent-color);
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(30px);
+        }
+
+        .sun-icon { color: #f59e0b; font-size: 14px; }
+        .moon-icon { color: #f1c40f; font-size: 14px; }
+
+        /* Sidebar */
+        .layout {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            gap: 1.5rem;
+        }
+        .sidebar {
+            background: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            padding: 1rem;
+            height: fit-content;
+            position: sticky;
+            top: 90px;
+        }
+        .side-links { list-style: none; display: flex; flex-direction: column; gap: .5rem; }
+        .side-links li { padding: .6rem .8rem; border-radius: 8px; cursor: pointer; color: var(--text-secondary); }
+        .side-links li.active, .side-links li:hover { background: rgba(37,99,235,0.08); color: var(--accent-color); }
+
+        /* Main Container */
+        .container {
+            padding: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.4s ease-in-out;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .page-header {
+            margin-bottom: 2rem;
+        }
+
+        /* Upload Section */
+        .upload-card {
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 2rem;
+        }
+
+        .image-upload-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            min-height: 250px;
+            transition: 0.3s;
+        }
+
+        .image-upload-zone:hover {
+            border-color: var(--accent-color);
+            background-color: rgba(37, 99, 235, 0.05);
+        }
+
+        .image-upload-zone i {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: var(--accent-color);
+        }
+
+        .input-fields {
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+        }
+
+        .row {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        label {
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        input, select, textarea {
+            padding: 0.8rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            outline: none;
+        }
+
+        input:focus, textarea:focus {
+            border-color: var(--accent-color);
+        }
+
+        .btn-primary {
+            background-color: var(--accent-color);
+            color: white;
+            padding: 1rem;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary:hover {
+            background-color: var(--accent-hover);
+        }
+
+        /* Detection Grid */
+        .cctv-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .cctv-feed {
+            background-color: var(--cctv-bg);
+            aspect-ratio: 16/9;
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            border: 2px solid var(--border-color);
+            /* Simulated futuristic background */
+            background: radial-gradient(circle, #1a202c 0%, #000 100%);
+        }
+
+        .feed-overlay {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        .cam-id {
+            color: white;
+            background: rgba(0,0,0,0.5);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        .rec-dot {
+            width: 12px;
+            height: 12px;
+            background-color: var(--danger);
+            border-radius: 50%;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            50% { opacity: 0; }
+        }
+
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: rgba(0, 255, 0, 0.5);
+            box-shadow: 0 0 4px rgba(0, 255, 0, 0.8);
+            animation: scan 3s linear infinite;
+            z-index: 5;
+        }
+
+        @keyframes scan {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+
+        /* Bounding Box Styling */
+        .bounding-box {
+            position: absolute;
+            top: 30%;
+            left: 40%;
+            width: 100px;
+            height: 100px;
+            border: 2px solid var(--accent-color);
+            box-shadow: 0 0 10px var(--accent-color);
+            z-index: 20;
+            animation: pulseBox 1s infinite alternate;
+        }
+
+        .box-label {
+            position: absolute;
+            top: -25px;
+            left: 0;
+            background: var(--accent-color);
+            color: #000;
+            font-weight: bold;
+            font-size: 0.8rem;
+            padding: 2px 5px;
+        }
+
+        @keyframes pulseBox {
+            from { opacity: 0.8; }
+            to { opacity: 1; }
+        }
+
+        /* Match Modal */
+        .match-popup {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 350px;
+            background: var(--card-bg);
+            border: 2px solid var(--danger);
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            z-index: 1000;
+        }
+
+        .hidden { display: none !important; }
+
+        .match-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            color: var(--danger);
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--text-primary);
+        }
+
+        .match-img-wrapper {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 1rem;
+        }
+
+        .img-placeholder {
+            width: 50%;
+            height: 100px;
+            background: #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #888;
+            font-size: 0.8rem;
+            border-radius: 6px;
+        }
+
+        .match-info p {
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .confidence-score {
+            color: var(--success);
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+
+        .match-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 1rem;
+        }
+
+        .btn-alert {
+            flex: 1;
+            background: var(--danger);
+            color: white;
+            border: none;
+            padding: 0.8rem;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            animation: pulseRed 2s infinite;
+        }
+
+        .btn-secondary {
+            flex: 1;
+            background: transparent;
+            border: 1px solid var(--text-secondary);
+            color: var(--text-secondary);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        @keyframes pulseRed {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Alert List */
+        .alert-card {
+            display: flex;
+            align-items: center;
+            background: var(--card-bg);
+            padding: 1rem;
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            box-shadow: var(--shadow);
+            border-left: 5px solid;
+        }
+
+        .alert-card.status-new { border-left-color: var(--danger); }
+        .alert-card.status-verified { border-left-color: var(--success); }
+        .alert-card.status-false { border-left-color: var(--text-secondary); }
+
+        .alert-img {
+            width: 60px;
+            height: 60px;
+            background: #ccc;
+            border-radius: 50%;
+            margin-right: 1.5rem;
+        }
+
+        .alert-details { flex: 1; }
+
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.3rem;
+        }
+
+        .alert-title { font-weight: bold; font-size: 1.1rem; }
+        .alert-time { font-size: 0.85rem; color: var(--text-secondary); }
+
+        .alert-meta {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            display: flex;
+            gap: 1rem;
+        }
+
+        .badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .badge-new { background: rgba(239, 68, 68, 0.1); color: var(--danger); }
+        .badge-verified { background: rgba(16, 185, 129, 0.1); color: var(--success); }
+        
+        .filter-btns { display: flex; gap: 10px; }
+        .filter-btn {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            padding: 5px 15px;
+            border-radius: 20px;
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+        .filter-btn.active {
+            background: var(--accent-color);
+            color: white;
+            border-color: var(--accent-color);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .layout { grid-template-columns: 1fr; }
+            .sidebar { position: relative; top: 0; }
+            .form-grid { grid-template-columns: 1fr; }
+            .navbar { padding: 1rem; }
+            .nav-links { gap: 1rem; font-size: 0.9rem; }
+            .cctv-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <div class="logo">
+            <i class="fas fa-eye"></i> FINDER.<span class="ai-text">AI</span>
+        </div>
+        <ul class="nav-links">
+            <li class="active" data-tab="upload" onclick="switchTab('upload')">Upload</li>
+            <li data-tab="livecam" onclick="switchTab('livecam')">Live Camera</li>
+            <li data-tab="detection" onclick="switchTab('detection')">Live Detection</li>
+            <li data-tab="alerts" onclick="switchTab('alerts')">Alerts</li>
+        </ul>
+        <div class="theme-switch-wrapper">
+            <label class="theme-switch" for="checkbox">
+                <input type="checkbox" id="checkbox" />
+                <div class="slider round">
+                    <i class="fas fa-sun sun-icon"></i>
+                    <i class="fas fa-moon moon-icon"></i>
+                </div>
+            </label>
+        </div>
+    </nav>
+
+    <main class="container">
+        <div class="layout">
+            <aside class="sidebar">
+                <ul class="side-links">
+                    <li class="active" data-tab="upload" onclick="switchTab('upload')">Register</li>
+                    <li data-tab="livecam" onclick="switchTab('livecam')">Live Cam</li>
+                    <li data-tab="detection" onclick="switchTab('detection')">Detect</li>
+                    <li data-tab="alerts" onclick="switchTab('alerts')">Alerts</li>
+                </ul>
+            </aside>
+            <div>
+
+        <section id="upload" class="tab-content active">
+            <div class="page-header">
+                <h2>Register Missing Person</h2>
+                <p>Upload details to the centralized AI database.</p>
+            </div>
+            
+            <div class="upload-card">
+                <form id="missingPersonForm">
+                    <div class="form-grid">
+                        <div class="image-upload-zone" id="drop-zone">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <p>Drag & Drop Image or Click to Upload</p>
+                            <input type="file" id="fileInput" accept="image/*" hidden>
+                            <div id="preview-container"></div>
+                        </div>
+
+                        <div class="input-fields">
+                            <div class="input-group">
+                                <label>Full Name</label>
+                                <input type="text" id="name" placeholder="John Doe" required>
+                            </div>
+                            <div class="row">
+                                <div class="input-group">
+                                    <label>Age</label>
+                                    <input type="number" id="age" placeholder="25" required>
+                                </div>
+                                <div class="input-group">
+                                    <label>Gender</label>
+                                    <select id="gender">
+                                        <option value="male">Male</option>
+                                        <option value="female">Female</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="input-group">
+                                <label>Last Seen Location</label>
+                                <input type="text" id="lastSeen" placeholder="Central Station, NYC" required>
+                            </div>
+                            <div class="input-group">
+                                <label>Email</label>
+                                <input type="email" id="email" placeholder="recipient@example.com" required>
+                            </div>
+                            <div class="input-group">
+                                <label>Description / Notes</label>
+                                <textarea id="description" rows="3" placeholder="Wearing a red jacket..."></textarea>
+                            </div>
+                            <button type="submit" class="btn-primary">
+                                <i class="fas fa-save"></i> Register to Database
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="upload-card" style="margin-top:20px">
+                <h3 style="margin-bottom:10px">Image Detection</h3>
+                <form id="imgDetectForm">
+                    <div class="row">
+                        <div class="input-group">
+                            <label>Reference image</label>
+                            <input type="file" name="reference" accept="image/*" required>
+                        </div>
+                        <div class="input-group">
+                            <label>Target image</label>
+                            <input type="file" name="target" accept="image/*" required>
+                        </div>
+                    </div>
+                    <button type="submit" id="imgBtn" class="btn-primary" disabled><i class="fas fa-search"></i> Verify</button>
+                </form>
+                <div id="img-progress" style="margin-top:10px">
+                    <div style="height:8px;background:var(--border-color);border-radius:6px"><div id="img-bar" style="height:8px;width:0;background:var(--success);border-radius:6px"></div></div>
+                    <div id="img-status" class="muted" style="margin-top:6px"></div>
+                </div>
+                <div id="img-result" style="margin-top:10px"></div>
+            </div>
+        </section>
+
+        <section id="livecam" class="tab-content">
+            <div class="page-header">
+                <h2>Live Camera</h2>
+                <span class="live-badge" style="color:var(--danger); font-weight:bold;">● LIVE</span>
+            </div>
+            <div class="upload-card" style="margin-bottom:20px">
+                <h3 style="margin-bottom:10px">Live Camera Detection</h3>
+                <form id="liveDetectForm" novalidate>
+                    <div class="row">
+                        <div class="input-group">
+                            <label>Reference image</label>
+                            <input type="file" name="reference" accept="image/*">
+                        </div>
+                    </div>
+                    <div class="row" style="margin-top:10px">
+                        <button type="submit" id="liveStartBtn" class="btn-primary"><i class="fas fa-play"></i> Start Live</button>
+                        <button type="button" id="liveStopBtn" class="btn-secondary" disabled style="margin-left:10px"><i class="fas fa-stop"></i> Stop</button>
+                    </div>
+                </form>
+                <div id="live-progress" style="margin-top:10px">
+                    <div style="height:8px;background:var(--border-color);border-radius:6px"><div id="live-bar" style="height:8px;width:0;background:var(--warning);border-radius:6px"></div></div>
+                    <div id="live-status" class="muted" style="margin-top:6px"></div>
+                </div>
+                <div id="live-result" style="margin-top:10px">
+                    <img id="live-feed" style="max-width:100%" />
+                </div>
+            </div>
+        </section>
+
+        <section id="detection" class="tab-content">
+            <div class="page-header">
+                <h2>Live CCTV Grid</h2>
+                <span class="live-badge" style="color:var(--danger); font-weight:bold;">● LIVE MONITORING</span>
+            </div>
+            <div class="upload-card" style="margin-bottom:20px">
+                <h3 style="margin-bottom:10px">Video Detection</h3>
+                <form id="vidDetectForm">
+                    <div class="row">
+                        <div class="input-group">
+                            <label>Reference image</label>
+                            <input type="file" name="reference" accept="image/*" required>
+                        </div>
+                        <div class="input-group">
+                            <label>Video</label>
+                            <input type="file" name="video" accept="video/*" required>
+                        </div>
+                    </div>
+                    <button type="submit" id="vidBtn" class="btn-primary" disabled><i class="fas fa-video"></i> Verify Video</button>
+                </form>
+                <div id="vid-progress" style="margin-top:10px">
+                    <div style="height:8px;background:var(--border-color);border-radius:6px"><div id="vid-bar" style="height:8px;width:0;background:var(--accent-color);border-radius:6px"></div></div>
+                    <div id="vid-status" class="muted" style="margin-top:6px"></div>
+                </div>
+                <div id="vid-result" style="margin-top:10px"></div>
+            </div>
+
+            <div class="cctv-grid">
+                <div class="cctv-feed" id="cam1">
+                    <div class="feed-overlay">
+                        <span class="cam-id">CAM-01 [Main St]</span>
+                        <div class="rec-dot"></div>
+                    </div>
+                    <div class="scan-line"></div>
+                    <div class="bounding-box" id="box-cam1" style="display:none;">
+                        <span class="box-label">Subject 98%</span>
+                    </div>
+                </div>
+
+                <div class="cctv-feed" id="cam2">
+                    <div class="feed-overlay">
+                        <span class="cam-id">CAM-02 [Subway]</span>
+                        <div class="rec-dot"></div>
+                    </div>
+                    <div class="scan-line"></div>
+                </div>
+
+                <div class="cctv-feed" id="cam3">
+                    <div class="feed-overlay">
+                        <span class="cam-id">CAM-03 [Mall Entry]</span>
+                        <div class="rec-dot"></div>
+                    </div>
+                    <div class="scan-line"></div>
+                </div>
+
+                <div class="cctv-feed" id="cam4">
+                    <div class="feed-overlay">
+                        <span class="cam-id">CAM-04 [Park Exit]</span>
+                        <div class="rec-dot"></div>
+                    </div>
+                    <div class="scan-line"></div>
+                </div>
+            </div>
+
+            <div id="match-modal" class="match-popup hidden">
+                <div class="match-header">
+                    <h3>⚠️ POSITIVE MATCH DETECTED</h3>
+                    <button onclick="closeModal()" class="close-btn">&times;</button>
+                </div>
+                <div class="match-body">
+                    <div class="match-img-wrapper">
+                        <div class="img-placeholder match-target">Database Photo</div>
+                        <div class="img-placeholder match-capture">CCTV Capture</div>
+                    </div>
+                    <div class="match-info">
+                        <p><strong>Name:</strong> <span id="match-name">Jane Doe</span></p>
+                        <p><strong>Location:</strong> CAM-01 [Main St]</p>
+                        <p><strong>Confidence:</strong> <span class="confidence-score">98.4%</span></p>
+                    </div>
+                    <div class="match-actions">
+                        <button class="btn-alert" onclick="sendAlert()">SEND ALERT</button>
+                        <button class="btn-secondary" onclick="closeModal()">Ignore</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="alerts" class="tab-content">
+            <div class="page-header">
+                <h2>Alert Log</h2>
+                <div class="filter-btns">
+                    <button class="filter-btn active">All</button>
+                    <button class="filter-btn">High Priority</button>
+                </div>
+            </div>
+
+            <div class="alert-list" id="alert-list">
+                </div>
+        </section>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // DOM Elements
+        const themeToggle = document.getElementById('checkbox');
+        const body = document.body;
+        const navLinks = document.querySelectorAll('.nav-links li');
+        const sideLinks = document.querySelectorAll('.side-links li');
+        const tabContents = document.querySelectorAll('.tab-content');
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('fileInput');
+        const previewContainer = document.getElementById('preview-container');
+        const missingPersonForm = document.getElementById('missingPersonForm');
+        const registered = { ready: false, data: null };
+        let liveJobId = null; let liveTimer = null; let livePolling = false;
+
+        // 1. Theme Logic (Light/Dark Mode)
+        const currentTheme = localStorage.getItem('theme');
+
+        if (currentTheme) {
+            document.documentElement.setAttribute('data-theme', currentTheme);
+            if (currentTheme === 'dark') {
+                themeToggle.checked = true;
+            }
+        }
+
+        themeToggle.addEventListener('change', function(e) {
+            if (e.target.checked) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                localStorage.setItem('theme', 'dark');
+            } else {
+                document.documentElement.setAttribute('data-theme', 'light');
+                localStorage.setItem('theme', 'light');
+            }
+        });
+
+        // 2. Navigation Logic
+        function switchTab(tabId) {
+            navLinks.forEach(link => link.classList.remove('active'));
+            sideLinks.forEach(link => link.classList.remove('active'));
+            tabContents.forEach(content => content.classList.remove('active'));
+            const navSel = document.querySelector(`.nav-links li[data-tab="${tabId}"]`);
+            const sideSel = document.querySelector(`.side-links li[data-tab="${tabId}"]`);
+            if(navSel) navSel.classList.add('active');
+            if(sideSel) sideSel.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        // 3. Upload Page Logic
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--accent-color)';
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.style.borderColor = 'var(--border-color)';
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--border-color)';
+            const files = e.dataTransfer.files;
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length > 0) {
+                const file = files[0];
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        previewContainer.innerHTML = `<img src="${e.target.result}" style="max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 10px;">`;
+                        dropZone.querySelector('p').style.display = 'none';
+                        dropZone.querySelector('i').style.display = 'none';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        }
+
+        missingPersonForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('name').value;
+            const age = document.getElementById('age').value;
+            const gender = document.getElementById('gender').value;
+            const lastSeen = document.getElementById('lastSeen').value;
+            const email = document.getElementById('email').value;
+            const description = document.getElementById('description').value;
+            if(name) {
+                registered.ready = true;
+                registered.data = { name, age, gender, last_seen: lastSeen, email, description };
+                document.getElementById('imgBtn').disabled = false;
+                document.getElementById('vidBtn').disabled = false;
+                document.getElementById('liveStartBtn').disabled = false;
+                alert(`Missing Person Report for "${name}" has been registered to the AI Database.`);
+                missingPersonForm.reset();
+                previewContainer.innerHTML = '';
+                dropZone.querySelector('p').style.display = 'block';
+                dropZone.querySelector('i').style.display = 'block';
+            }
+        });
+
+        // 4. Real-Time Detection Simulation
+        function startSimulation() {
+            const box = document.getElementById('box-cam1');
+            const modal = document.getElementById('match-modal');
+            
+            // Simulate bounding box movement every 3 seconds
+            setInterval(() => {
+                // Only run simulation if on detection tab to save resources/avoid confusion
+                if(document.getElementById('detection').classList.contains('active')) {
+                    const top = Math.random() * 60 + 10; // 10% to 70%
+                    const left = Math.random() * 70 + 10;
+                    box.style.top = top + '%';
+                    box.style.left = left + '%';
+                    box.style.display = 'block';
+                    
+                    // Randomly hide it to simulate lost tracking
+                    setTimeout(() => {
+                        if(Math.random() > 0.7) box.style.display = 'none';
+                    }, 2000);
+                }
+            }, 3000);
+
+            // Simulate a Positive Match after 5 seconds
+            setTimeout(() => {
+                if(document.getElementById('detection').classList.contains('active')) {
+                    modal.classList.remove('hidden');
+                }
+            }, 5000);
+        }
+
+        function closeModal() {
+            document.getElementById('match-modal').classList.add('hidden');
+        }
+
+        function sendAlert() {
+            alert("Alert dispatch sent to local authorities and registered mobile devices!");
+            closeModal();
+            addAlert("Jane Doe", "CAM-01 [Main St]", "98.4%", "Just now", "new");
+        }
+
+        // 5. Alert System Logic
+        const alertList = document.getElementById('alert-list');
+
+        const alertsData = [
+            { name: "John Smith", loc: "CAM-04 [Park Exit]", conf: "92%", time: "12 mins ago", status: "new" },
+            { name: "Sarah Connor", loc: "CAM-02 [Subway]", conf: "89%", time: "1 hour ago", status: "verified" },
+            { name: "Unknown ID", loc: "CAM-03 [Mall]", conf: "45%", time: "3 hours ago", status: "false" }
+        ];
+
+        function renderAlerts() {
+            alertList.innerHTML = "";
+            alertsData.forEach(alert => {
+                const statusClass = alert.status === 'new' ? 'status-new' : (alert.status === 'verified' ? 'status-verified' : 'status-false');
+                const badgeClass = alert.status === 'new' ? 'badge-new' : (alert.status === 'verified' ? 'badge-verified' : 'badge-false');
+                
+                const html = `
+                    <div class="alert-card ${statusClass}">
+                        <div class="alert-img"></div>
+                        <div class="alert-details">
+                            <div class="alert-header">
+                                <span class="alert-title">Match: ${alert.name}</span>
+                                <span class="alert-time">${alert.time}</span>
+                            </div>
+                            <div class="alert-meta">
+                                <span><i class="fas fa-map-marker-alt"></i> ${alert.loc}</span>
+                                <span><i class="fas fa-crosshairs"></i> ${alert.conf}</span>
+                                <span class="badge ${badgeClass}">${alert.status}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                alertList.innerHTML += html;
+            });
+        }
+
+        function addAlert(name, loc, conf, time, status) {
+            alertsData.unshift({ name, loc, conf, time, status });
+            renderAlerts();
+        }
+
+        function setBar(prefix, pct, status){
+            const bar = document.getElementById(prefix+'-bar');
+            const st = document.getElementById(prefix+'-status');
+            if(bar) bar.style.width = (pct||0)+'%';
+            if(st) st.textContent = status || '';
+        }
+        async function pollLive(jobId){
+            livePolling = true; let done=false; let lastStatus='';
+            while(!done){
+                await new Promise(r=>setTimeout(r,500));
+                const s = await fetch('/live/status/'+jobId);
+                const j = await s.json();
+                if(j.status!==lastStatus){ setBar('live', j.progress||0, j.status||''); lastStatus=j.status; }
+                done = !!j.done;
+                if(j.error){ setBar('live', 100, 'Error'); break; }
+                const img = document.getElementById('live-feed');
+                if(img && j.output_url){ img.src = '/live/frame/'+jobId+'?t='+(Date.now()); }
+            }
+            livePolling = false; document.getElementById('liveStopBtn').disabled = true; document.getElementById('liveStartBtn').disabled = false;
+        }
+        async function pollJob(jobId, prefix, isVideo){
+            let done=false; let lastStatus='';
+            while(!done){
+                await new Promise(r=>setTimeout(r,500));
+                const s = await fetch('/status/'+jobId);
+                const j = await s.json();
+                if(j.status!==lastStatus){ setBar(prefix, j.progress||0, j.status||''); lastStatus=j.status; }
+                done = !!j.done;
+                if(j.error){ setBar(prefix, 100, 'Error'); addAlert('System', 'Job', 'Error', 'Just now', 'new'); break; }
+            }
+            const r = await fetch('/result/'+jobId);
+            const data = await r.json();
+            const container = document.getElementById(prefix+'-result');
+            if(container){
+                container.innerHTML = '';
+                if(data.output_url){
+                    const img = document.createElement('img');
+                    img.src = data.output_url; img.style.maxWidth = '100%';
+                    container.appendChild(img);
+                    if(data.timestamp){
+                        const p = document.createElement('p'); p.textContent = 'Timestamp: '+data.timestamp; container.appendChild(p);
+                    }
+                    if(data.email_sent!==undefined){
+                        const s = document.createElement('p');
+                        s.textContent = data.email_sent ? ('Email sent to '+(data.recipient_email||'')) : ('Email not sent'+(data.email_error?(' ('+data.email_error+')'):''));
+                        container.appendChild(s);
+                    }
+                }
+            }
+            if(data.matches && data.matches.length){
+                const top = data.matches[0];
+                const conf = top.confidence !== undefined ? (Math.round(top.confidence*1000)/10)+'%' : (top.distance!==undefined? String(top.distance) : '');
+                addAlert('Match', prefix.toUpperCase(), conf, 'Just now', 'new');
+            }
+        }
+        document.getElementById('imgDetectForm').addEventListener('submit', async (e)=>{
+            e.preventDefault(); setBar('img', 0, 'Starting...');
+            if(!registered.ready){ alert('Please register missing person details first.'); switchTab('upload'); return; }
+            const fd = new FormData(e.target);
+            fd.append('name', registered.data.name||'');
+            fd.append('age', registered.data.age||'');
+            fd.append('gender', registered.data.gender||'');
+            fd.append('last_seen', registered.data.last_seen||'');
+            fd.append('email', registered.data.email||'');
+            fd.append('description', registered.data.description||'');
+            const resp = await fetch('/verify/start',{method:'POST', body: fd});
+            const j = await resp.json();
+            if(!j.job_id){ setBar('img', 100, 'Error starting job'); return; }
+            await pollJob(j.job_id, 'img', false);
+        });
+        document.getElementById('vidDetectForm').addEventListener('submit', async (e)=>{
+            e.preventDefault(); setBar('vid', 0, 'Starting video...');
+            if(!registered.ready){ alert('Please register missing person details first.'); switchTab('upload'); return; }
+            const fd = new FormData(e.target);
+            fd.append('name', registered.data.name||'');
+            fd.append('age', registered.data.age||'');
+            fd.append('gender', registered.data.gender||'');
+            fd.append('last_seen', registered.data.last_seen||'');
+            fd.append('email', registered.data.email||'');
+            fd.append('description', registered.data.description||'');
+            const resp = await fetch('/verify_video/start',{method:'POST', body: fd});
+            const j = await resp.json();
+            if(!j.job_id){ setBar('vid', 100, 'Error starting job'); return; }
+            await pollJob(j.job_id, 'vid', true);
+        });
+        document.getElementById('liveDetectForm').addEventListener('submit', async (e)=>{
+            e.preventDefault(); setBar('live', 0, 'Starting live...');
+            const fd = new FormData(e.target);
+            const ref = fd.get('reference');
+            if(!ref || (ref instanceof File && ref.size===0)){ setBar('live', 0, 'Please select reference image'); return; }
+            if(registered.data){
+                fd.append('name', registered.data.name||'');
+                fd.append('age', registered.data.age||'');
+                fd.append('gender', registered.data.gender||'');
+                fd.append('last_seen', registered.data.last_seen||'');
+                fd.append('email', registered.data.email||'');
+                fd.append('description', registered.data.description||'');
+            }
+            const resp = await fetch('/verify_live/start',{method:'POST', body: fd});
+            const j = await resp.json();
+            if(!j.job_id){ setBar('live', 100, 'Error starting live'); return; }
+            liveJobId = j.job_id; document.getElementById('liveStopBtn').disabled = false; document.getElementById('liveStartBtn').disabled = true;
+            await pollLive(liveJobId);
+        });
+        document.querySelector('#liveDetectForm input[name="reference"]').addEventListener('change', (e)=>{
+            const btn = document.getElementById('liveStartBtn');
+            const f = e.target.files && e.target.files[0];
+            btn.disabled = !f;
+        });
+        document.getElementById('liveStopBtn').addEventListener('click', async ()=>{
+            if(!liveJobId) return;
+            await fetch('/verify_live/stop?job_id='+liveJobId, {method:'POST'});
+        });
+
+        // Initialize
+        renderAlerts();
+        startSimulation();
+    </script>
+</body>
+</html>
